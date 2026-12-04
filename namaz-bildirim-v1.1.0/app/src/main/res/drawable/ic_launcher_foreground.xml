@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Zemin gölgesi -->
+    <path android:fillColor="#00000040" android:pathData="M30,84 L78,84 L84,88 L24,88 Z" />
+    <!-- Ön yüz (siyah örtü) -->
+    <path android:fillColor="#141414" android:pathData="M34,46 L70,46 L70,82 L34,82 Z" />
+    <!-- Üst yüz (aydınlık, derinlik) -->
+    <path android:fillColor="#3A3A3A" android:pathData="M34,46 L42,38 L78,38 L70,46 Z" />
+    <!-- Yan yüz (gölgeli) -->
+    <path android:fillColor="#1E1E1E" android:pathData="M70,46 L78,38 L78,74 L70,82 Z" />
+    <!-- Altın kemer (kiswa) -->
+    <path android:fillColor="#D4AF37" android:pathData="M34,56 L70,56 L70,62 L34,62 Z" />
+    <path android:fillColor="#B8962E" android:pathData="M70,56 L78,48 L78,54 L70,62 Z" />
+    <!-- Kapı -->
+    <path android:fillColor="#C9A227" android:pathData="M48,66 L56,66 L56,82 L48,82 Z" />
+    <path android:fillColor="#8C6D12" android:pathData="M51,66 L53,66 L53,82 L51,82 Z" />
+</vector>
