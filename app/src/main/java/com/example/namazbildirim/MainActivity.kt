@@ -26,7 +26,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-const val VERSION = "1.2.0"
+const val VERSION = "1.2.1"
 
 class MainActivity : Activity() {
 
@@ -304,7 +304,7 @@ class MainActivity : Activity() {
 
             val kutu = kart(bu)
             val baslik = (if (bu) "Bugün · " else "") + tarihMetni(gun.tarih) +
-                (if (bu && ramazan) " · Ramazan" else "")
+                (if (bu && Hicri.ramazanMi()) " · Ramazan" else "")
             kutu.addView(metin(baslik, 15f, renk(0xFF1B5E20, 0xFF66BB6A), true))
 
             for (i in 0..5) {

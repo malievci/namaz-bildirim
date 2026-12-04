@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1 (versionCode 4) - 2026-12-03
+- Bugün satırındaki "· Ramazan" etiketi artık yalnızca Hicri takvime göre Ramazan ayındayken görünür. Ramazan modu "Açık" olsa bile etiket değişmez; bu mod yalnızca İmsak/Akşam vurgusunu ve sahur/iftar geri sayımını etkiler.
+
 ## 1.2.0 (versionCode 3) - 2026-12-03
 - Ana ekran widget'ı: sıradaki vakit adı, saati ve canlı geri sayım.
 - Kalıcı geri sayım bildirimi (ayarlardan açılıp kapatılır). Vakit girince sıradaki vakte geçer.
