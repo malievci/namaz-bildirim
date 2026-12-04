@@ -18,11 +18,12 @@ class AlarmReceiver : BroadcastReceiver() {
                         } else {
                             Bildirim.vakitGirdi(ctx, ad)
                         }
+                        WidgetGuncelle.guncelle(ctx)
                     }
                     Zamanlayici.ACTION_GUNLUK -> Zamanlayici.aktifiPlanla(ctx, zorla = false)
                 }
             } catch (e: Exception) {
-                // Sessizce geç, bir sonraki gece yeniden denenir
+                // Bir sonraki tetiklemede yeniden denenir
             } finally {
                 bekle.finish()
             }

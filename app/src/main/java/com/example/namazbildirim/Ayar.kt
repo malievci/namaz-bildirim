@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object Ayar {
-    private fun p(ctx: Context): SharedPreferences =
+    fun p(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences("namaz_ayar", Context.MODE_PRIVATE)
 
     private fun yaz(ctx: Context, blok: SharedPreferences.Editor.() -> Unit) {
@@ -61,5 +61,18 @@ object Ayar {
 
     fun sadeYaz(ctx: Context, v: Boolean) {
         yaz(ctx) { putBoolean("sade", v) }
+    }
+
+    fun kalici(ctx: Context): Boolean = p(ctx).getBoolean("kalici", false)
+
+    fun kaliciYaz(ctx: Context, v: Boolean) {
+        yaz(ctx) { putBoolean("kalici", v) }
+    }
+
+    // "otomatik" (Hicri takvime göre), "acik" veya "kapali"
+    fun ramazanModu(ctx: Context): String = p(ctx).getString("ramazan", "otomatik") ?: "otomatik"
+
+    fun ramazanYaz(ctx: Context, v: String) {
+        yaz(ctx) { putString("ramazan", v) }
     }
 }

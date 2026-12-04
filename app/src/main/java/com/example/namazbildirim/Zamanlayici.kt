@@ -11,7 +11,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-// Vakitler için sistem alarmları kurar. Uygulama kapalıyken de çalışır.
+data class Sonraki(val ad: String, val zaman: Long)
+
+// Vakit alarmları kurar. Uygulama kapalıyken de çalışır.
 object Zamanlayici {
     const val ACTION_ALARM = "com.example.namazbildirim.ALARM"
     const val ACTION_GUNLUK = "com.example.namazbildirim.GUNLUK"
@@ -80,6 +82,8 @@ object Zamanlayici {
             }
         }
         gunlukKur(ctx)
+        Bildirim.kaliciGuncelle(ctx)
+        WidgetGuncelle.guncelle(ctx)
     }
 
     // Her gece 00:10'da alarmları yeniler (gerekirse veriyi de indirir)
@@ -97,7 +101,24 @@ object Zamanlayici {
     fun aktifiPlanla(ctx: Context, zorla: Boolean) {
         val id = Ayar.aktifId(ctx) ?: return
         val konum = Ayar.konumlar(ctx).firstOrNull { it.ilceId == id } ?: return
-        val gunler = Api.getir(ctx, id, zorla).first
+        val gunler = Api.getir(ctx, id, zorla, konum.ad).first
         planla(ctx, konum, gunler)
+    }
+
+    // Aktif konumda şu andan sonraki ilk vakit (Güneş hariç)
+    fun sonrakiVakit(ctx: Context): Sonraki? {
+        val id = Ayar.aktifId(ctx) ?: return null
+        val g = Api.onbellekOku(ctx, id) ?: return null
+        val simdi = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        for (gun in g.sortedBy { it.tarih }) {
+            for (v in 0..5) {
+                if (v == 1) continue
+                val t = LocalDateTime.of(gun.tarih, LocalTime.parse(gun.saatler[v]))
+                    .atZone(zone).toInstant().toEpochMilli()
+                if (t > simdi) return Sonraki(Api.VAKIT_ADLARI[v], t)
+            }
+        }
+        return null
     }
 }

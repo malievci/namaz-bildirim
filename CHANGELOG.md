@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 (versionCode 3) - 2026-12-03
+- Ana ekran widget'ı: sıradaki vakit adı, saati ve canlı geri sayım.
+- Kalıcı geri sayım bildirimi (ayarlardan açılıp kapatılır). Vakit girince sıradaki vakte geçer.
+- Hicri tarih ve dini gün/kandil gösterimi (Umm al-Qura takvimine göre).
+- Ramazan modu: İmsak ve Akşam vurgulu, sahur ve iftar geri sayımı. Otomatik, açık veya kapalı.
+- Tablet ve yatay ekranda listede iki kolon.
+- Dua listesi: ekle, düzenle, sil, favorilere ekle.
+- Yedek veri kaynağı: ana API çalışmazsa Aladhan (Diyanet yöntemi, il bazlı).
+
 ## 1.1.0 (versionCode 2) - 2026-12-03
 - Yeni uygulama ikonu: gradyan yeşil zemin üzerinde Kabe silüeti (adaptive icon).
 - GPS ile konum ekleme: konum alınır, adres çözümlenir ve Diyanet il/ilçe listesiyle eşleştirilir.

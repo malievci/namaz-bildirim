@@ -10,8 +10,9 @@ import android.content.Intent
 object Bildirim {
     private const val ID_UYARI = 1
     private const val ID_VAKIT = 2
+    private const val ID_KALICI = 3
+    private const val KANAL_KALICI = "kalici"
 
-    // Titreşim açık/kapalı için iki ayrı kanal kullanılır (kanal ayarı sonradan değiştirilemez)
     private fun kanal(titresim: Boolean, uyari: Boolean): String = when {
         uyari && titresim -> "uyari_titresim"
         uyari -> "uyari_sessiz"
@@ -36,6 +37,11 @@ object Bildirim {
                 if (titresim) vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 500)
             })
         }
+        liste.add(NotificationChannel(KANAL_KALICI, "Kalıcı geri sayım", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Sıradaki vakte kalan süreyi sürekli gösterir"
+            setSound(null, null)
+            enableVibration(false)
+        })
         nm.createNotificationChannels(liste)
     }
 
@@ -47,9 +53,7 @@ object Bildirim {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-    // Vaktin belirlenen süre kadar önce gösterdiği bildirim.
-    // Chronometer sistem tarafından saniye saniye geri sayar, uygulama açık olmak zorunda değil.
-    // Kullanıcı kaydırıp kapatana kadar kalır.
+    // Vaktin belirlenen süre kadar önce gösterdiği bildirim. Kullanıcı kaydırıp kapatana kadar kalır.
     fun uyari(ctx: Context, ad: String, vakitZaman: Long) {
         val n = Notification.Builder(ctx, kanal(Ayar.titresim(ctx), true))
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -77,6 +81,34 @@ object Bildirim {
             .setContentIntent(acilis(ctx))
             .build()
         nm.notify(ID_VAKIT, n)
+        kaliciGuncelle(ctx)
+    }
+
+    // Kalıcı geri sayım: sıradaki vakte kalan süre, kapatılamaz bildirim olarak görünür.
+    // Vakit girince veya gece yenilenince güncellenir.
+    fun kaliciGuncelle(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val s = if (Ayar.kalici(ctx)) Zamanlayici.sonrakiVakit(ctx) else null
+        if (s == null) {
+            nm.cancel(ID_KALICI)
+            return
+        }
+        kanallariKur(ctx)
+        val n = Notification.Builder(ctx, KANAL_KALICI)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle("Sıradaki vakit: ${s.ad}")
+            .setContentText("Kalan süre")
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setWhen(s.zaman)
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(acilis(ctx))
+            .build()
+        nm.notify(ID_KALICI, n)
     }
 
     fun testUyari(ctx: Context) {

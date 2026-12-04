@@ -3,6 +3,7 @@ package com.example.namazbildirim
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Typeface
@@ -25,7 +26,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-const val VERSION = "1.1.0"
+const val VERSION = "1.2.0"
 
 class MainActivity : Activity() {
 
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var kok: LinearLayout
     private lateinit var ayarBtn: Button
     private lateinit var secimBtn: Button
+    private lateinit var hicriTv: TextView
     private lateinit var sonrakiTv: TextView
     private lateinit var durumTv: TextView
     private lateinit var butonSatiri: LinearLayout
@@ -95,60 +97,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun konumIzniVar(): Boolean =
-        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    private fun gpsIleKonumEkle() {
-        if (!konumIzniVar()) {
-            requestPermissions(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                2
-            )
-            return
-        }
-        durumTv.text = "Konum alınıyor..."
-        Konumcu.konumAl(this) { loc ->
-            if (loc == null) {
-                durumTv.text = "Konum alınamadı. GPS veya konum servisini açıp tekrar deneyin."
-                return@konumAl
-            }
-            durumTv.text = "Adres bulunuyor..."
-            val ctx = applicationContext
-            Thread {
-                val sonuc = runCatching { Konumcu.bul(ctx, loc.latitude, loc.longitude) }
-                runOnUiThread { gpsSonucuGoster(sonuc.getOrNull()) }
-            }.start()
-        }
-    }
-
-    private fun gpsSonucuGoster(e: Eslesme?) {
-        durumTv.text = ""
-        if (e == null) {
-            durumTv.text = "Adres çözümlenemedi. Listeden seçin."
-            konumEkleDialog()
-            return
-        }
-        val ilId = e.ilId
-        if (ilId == null) {
-            durumTv.text = "\"${e.ilAd}\" Diyanet listesinde bulunamadı. Listeden seçin."
-            konumEkleDialog()
-            return
-        }
-        val ilceId = e.ilceId
-        if (ilceId == null) {
-            ilceDialog(ilId, e.ilAd)
-            return
-        }
-        val ad = "${e.ilAd} / ${e.ilceAd}"
-        AlertDialog.Builder(this)
-            .setTitle("Konum bulundu")
-            .setMessage("$ad\n\nBu konum eklensin mi?")
-            .setPositiveButton("Ekle") { _, _ -> konumEkle(ilceId, ad) }
-            .setNegativeButton("Vazgeç", null)
-            .show()
-    }
-
     private fun izinIste() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -168,6 +116,15 @@ class MainActivity : Activity() {
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density).toInt()
 
     private fun renk(acik: Long, koyu: Long): Int = (if (karanlik) koyu else acik).toInt()
+
+    // Tablet ya da yatay ekran: listede iki kolon
+    private fun genis(): Boolean = resources.configuration.screenWidthDp >= 600
+
+    private fun ramazanAktif(): Boolean = when (Ayar.ramazanModu(this)) {
+        "acik" -> true
+        "kapali" -> false
+        else -> Hicri.ramazanMi()
+    }
 
     private fun metin(t: String, boyut: Float, renkI: Int, kalin: Boolean = false): TextView =
         TextView(this).apply {
@@ -210,6 +167,14 @@ class MainActivity : Activity() {
             setOnClickListener { onTik() }
         }
 
+    private fun ustDugme(t: String, onTik: () -> Unit): Button = Button(this).apply {
+        text = t
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * olcek)
+        setTextColor(0xFFFFFFFF.toInt())
+        setBackgroundColor(0)
+        setOnClickListener { onTik() }
+    }
+
     private fun kurUi() {
         kok = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -220,19 +185,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(renk(0xFF1B5E20, 0xFF0D3B12))
-            setPadding(dp(16), dp(14), dp(12), dp(14))
+            setPadding(dp(16), dp(14), dp(8), dp(14))
         }
         ust.addView(
             metin("Namaz Vakitleri", 22f, 0xFFFFFFFF.toInt(), true),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
-        ayarBtn = Button(this).apply {
-            text = "⚙"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f * olcek)
-            setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0)
-            setOnClickListener { ayarlariAc() }
-        }
+        ust.addView(ustDugme("📖") { startActivity(Intent(this, DuaActivity::class.java)) })
+        ayarBtn = ustDugme("⚙") { ayarlariAc() }
         ust.addView(ayarBtn)
         kok.addView(ust)
 
@@ -240,6 +200,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
+
+        hicriTv = metin("", 14f, renk(0xFF1B5E20, 0xFF66BB6A), true)
+        icerik.addView(hicriTv)
 
         val ozet = kart(false)
         sonrakiTv = metin("", 17f, renk(0xFF222222, 0xFFE6ECE6), true)
@@ -267,10 +230,7 @@ class MainActivity : Activity() {
 
         val kaydirma = ScrollView(this)
         kaydirma.addView(icerik)
-        kok.addView(
-            kaydirma,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        )
+        kok.addView(kaydirma, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(kok)
     }
 
@@ -292,7 +252,7 @@ class MainActivity : Activity() {
         val ctx = applicationContext
         Thread {
             val sonuc = runCatching {
-                val (g, eski) = Api.getir(ctx, k.ilceId, zorla)
+                val (g, eski) = Api.getir(ctx, k.ilceId, zorla, k.ad)
                 Zamanlayici.planla(ctx, k, g)
                 Pair(g, eski)
             }
@@ -321,6 +281,9 @@ class MainActivity : Activity() {
 
     private fun ciz() {
         listeKutusu.removeAllViews()
+        val (hicri, ozel) = Hicri.bugun()
+        hicriTv.text = if (ozel != null) "$hicri · $ozel" else hicri
+
         val g = gunlerSon ?: run {
             sonrakiTv.text = ""
             return
@@ -330,15 +293,18 @@ class MainActivity : Activity() {
         val bugunSatir = g.firstOrNull { it.tarih == bugun }
         val sonrakiIdx = if (bugunSatir != null) sonrakiIndeks(bugunSatir, simdi) else -1
         val sade = Ayar.sade(this)
+        val ramazan = ramazanAktif()
         butonSatiri.visibility = if (sade) View.GONE else View.VISIBLE
 
+        val kartlar = mutableListOf<View>()
         for (gun in g) {
             if (gun.tarih.isBefore(bugun)) continue
             val bu = gun.tarih == bugun
             if (sade && !bu) continue
 
             val kutu = kart(bu)
-            val baslik = (if (bu) "Bugün · " else "") + tarihMetni(gun.tarih)
+            val baslik = (if (bu) "Bugün · " else "") + tarihMetni(gun.tarih) +
+                (if (bu && ramazan) " · Ramazan" else "")
             kutu.addView(metin(baslik, 15f, renk(0xFF1B5E20, 0xFF66BB6A), true))
 
             for (i in 0..5) {
@@ -348,9 +314,11 @@ class MainActivity : Activity() {
                 }
                 val gecmis = bu && LocalDateTime.of(gun.tarih, LocalTime.parse(gun.saatler[i])).isBefore(simdi)
                 val siradaki = bu && i == sonrakiIdx
-                val renkI = if (siradaki) renk(0xFF1B5E20, 0xFF66BB6A) else renk(0xFF222222, 0xFFE6ECE6)
-                val sol = metin(Api.VAKIT_ADLARI[i], 16f, renkI, siradaki)
-                val sag = metin(gun.saatler[i], 16f, renkI, siradaki)
+                val oruc = bu && ramazan && (i == 0 || i == 4)
+                val vurgulu = siradaki || oruc
+                val renkI = if (vurgulu) renk(0xFF1B5E20, 0xFF66BB6A) else renk(0xFF222222, 0xFFE6ECE6)
+                val sol = metin(Api.VAKIT_ADLARI[i], 16f, renkI, vurgulu)
+                val sag = metin(gun.saatler[i], 16f, renkI, vurgulu)
                 if (gecmis) {
                     sol.alpha = 0.45f
                     sag.alpha = 0.45f
@@ -359,7 +327,18 @@ class MainActivity : Activity() {
                 satir.addView(sag)
                 kutu.addView(satir)
             }
-            listeKutusu.addView(kutu)
+            kartlar.add(kutu)
+        }
+
+        val kolon = if (genis()) 2 else 1
+        for (grup in kartlar.chunked(kolon)) {
+            val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in grup) {
+                satir.addView(k, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(0, 0, if (kolon == 2) dp(6) else 0, 0)
+                })
+            }
+            listeKutusu.addView(satir)
         }
     }
 
@@ -397,7 +376,12 @@ class MainActivity : Activity() {
             "Bugünün vakitleri geçti."
         } else {
             val t = LocalDateTime.of(satir.tarih, LocalTime.parse(satir.saatler[i]))
-            "${Api.VAKIT_ADLARI[i]} vaktine ${geriSayim(Duration.between(simdi, t))} kaldı"
+            val kalan = geriSayim(Duration.between(simdi, t))
+            when {
+                ramazanAktif() && i == 0 -> "Sahura $kalan kaldı"
+                ramazanAktif() && i == 4 -> "İftara $kalan kaldı"
+                else -> "${Api.VAKIT_ADLARI[i]} vaktine $kalan kaldı"
+            }
         }
 
         val dk = "${simdi.hour}:${simdi.minute}"
@@ -491,6 +475,60 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun konumIzniVar(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun gpsIleKonumEkle() {
+        if (!konumIzniVar()) {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                2
+            )
+            return
+        }
+        durumTv.text = "Konum alınıyor..."
+        Konumcu.konumAl(this) { loc ->
+            if (loc == null) {
+                durumTv.text = "Konum alınamadı. GPS veya konum servisini açıp tekrar deneyin."
+                return@konumAl
+            }
+            durumTv.text = "Adres bulunuyor..."
+            val ctx = applicationContext
+            Thread {
+                val sonuc = runCatching { Konumcu.bul(ctx, loc.latitude, loc.longitude) }
+                runOnUiThread { gpsSonucuGoster(sonuc.getOrNull()) }
+            }.start()
+        }
+    }
+
+    private fun gpsSonucuGoster(e: Eslesme?) {
+        durumTv.text = ""
+        if (e == null) {
+            durumTv.text = "Adres çözümlenemedi. Listeden seçin."
+            konumEkleDialog()
+            return
+        }
+        val ilId = e.ilId
+        if (ilId == null) {
+            durumTv.text = "\"${e.ilAd}\" Diyanet listesinde bulunamadı. Listeden seçin."
+            konumEkleDialog()
+            return
+        }
+        val ilceId = e.ilceId
+        if (ilceId == null) {
+            ilceDialog(ilId, e.ilAd)
+            return
+        }
+        val ad = "${e.ilAd} / ${e.ilceAd}"
+        AlertDialog.Builder(this)
+            .setTitle("Konum bulundu")
+            .setMessage("$ad\n\nBu konum eklensin mi?")
+            .setPositiveButton("Ekle") { _, _ -> konumEkle(ilceId, ad) }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
     private fun temaAd(t: String): String = when (t) {
         "acik" -> "Açık"
         "koyu" -> "Koyu"
@@ -504,6 +542,12 @@ class MainActivity : Activity() {
     }
 
     private fun onceAd(v: Int): String = if (v == 0) "Kapalı" else "$v dk"
+
+    private fun ramazanAd(v: String): String = when (v) {
+        "acik" -> "Açık"
+        "kapali" -> "Kapalı"
+        else -> "Otomatik"
+    }
 
     private fun ayarlariAc() {
         val kutu = LinearLayout(this).apply {
@@ -537,11 +581,28 @@ class MainActivity : Activity() {
             onceB.text = "Önceden uyarı: ${onceAd(yeni)}"
         }
 
+        val ramazanSira = listOf("otomatik", "acik", "kapali")
+        val ramB = dugme("Ramazan modu: ${ramazanAd(Ayar.ramazanModu(this))}", true) {}
+        ramB.setOnClickListener {
+            val yeni = ramazanSira[(ramazanSira.indexOf(Ayar.ramazanModu(this)) + 1) % ramazanSira.size]
+            Ayar.ramazanYaz(this, yeni)
+            ramB.text = "Ramazan modu: ${ramazanAd(yeni)}"
+        }
+
         val titresimCb = CheckBox(this).apply {
             text = "Titreşim"
             setTextColor(renk(0xFF222222, 0xFFE6ECE6))
             setChecked(Ayar.titresim(this@MainActivity))
             setOnCheckedChangeListener { _, c -> Ayar.titresimYaz(this@MainActivity, c) }
+        }
+        val kaliciCb = CheckBox(this).apply {
+            text = "Kalıcı geri sayım bildirimi"
+            setTextColor(renk(0xFF222222, 0xFFE6ECE6))
+            setChecked(Ayar.kalici(this@MainActivity))
+            setOnCheckedChangeListener { _, c ->
+                Ayar.kaliciYaz(this@MainActivity, c)
+                Bildirim.kaliciGuncelle(this@MainActivity)
+            }
         }
         val sadeCb = CheckBox(this).apply {
             text = "Sade görünüm"
@@ -553,7 +614,9 @@ class MainActivity : Activity() {
         kutu.addView(temaB)
         kutu.addView(yaziB)
         kutu.addView(onceB)
+        kutu.addView(ramB)
         kutu.addView(titresimCb)
+        kutu.addView(kaliciCb)
         kutu.addView(sadeCb)
         kutu.addView(dugme("Uyarı testi (10 dk kala)", true) { Bildirim.testUyari(this) })
         kutu.addView(dugme("Vakit girdi testi", true) { Bildirim.testVakit(this) })
