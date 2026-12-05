@@ -25,8 +25,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-const val VERSION = "1.2.1"
+const val VERSION = "1.3.0"
 
 class MainActivity : Activity() {
 
@@ -38,22 +39,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private val TARIH_FMT = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("tr"))
+
     private var konumlar: MutableList<Konum> = mutableListOf()
     private var aktif: Konum? = null
     private var gunlerSon: List<Gun>? = null
     private var sonDakika = ""
     private var sonGun = ""
+    private var sonPct = -1f
     private var olcek = 1f
-    private var karanlik = false
+    private var karanlik = true
 
     private lateinit var kok: LinearLayout
-    private lateinit var ayarBtn: Button
-    private lateinit var secimBtn: Button
-    private lateinit var hicriTv: TextView
-    private lateinit var sonrakiTv: TextView
-    private lateinit var durumTv: TextView
-    private lateinit var butonSatiri: LinearLayout
+    private lateinit var konumTv: TextView
+    private lateinit var labelTv: TextView
+    private lateinit var geriTv: TextView
+    private lateinit var tarihTv: TextView
+    private lateinit var vakitKutu: LinearLayout
+    private lateinit var ilerlemeGecen: View
+    private lateinit var ilerlemeKalan: View
     private lateinit var listeKutusu: LinearLayout
+    private lateinit var durumTv: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,19 +111,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun karanlikMi(): Boolean {
-        val t = Ayar.tema(this)
-        if (t == "koyu") return true
-        if (t == "acik") return false
-        return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-    }
+    // Varsayılan koyu tema. Ayarlarda "Açık" seçilirse açık palet kullanılır.
+    private fun karanlikMi(): Boolean = Ayar.tema(this) != "acik"
 
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density).toInt()
 
     private fun renk(acik: Long, koyu: Long): Int = (if (karanlik) koyu else acik).toInt()
 
-    // Tablet ya da yatay ekran: listede iki kolon
     private fun genis(): Boolean = resources.configuration.screenWidthDp >= 600
 
     private fun ramazanAktif(): Boolean = when (Ayar.ramazanModu(this)) {
@@ -135,13 +135,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(2), 0, dp(2))
         }
 
-    private fun kart(vurgu: Boolean): LinearLayout = LinearLayout(this).apply {
+    private fun kart(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(14), dp(14), dp(14))
         setBackground(GradientDrawable().apply {
-            setColor(renk(0xFFFFFFFF, 0xFF1E241F))
-            setCornerRadius(dp(12).toFloat())
-            if (vurgu) setStroke(dp(2), renk(0xFF1B5E20, 0xFF66BB6A))
+            setColor(renk(0xFFFFFFFF, 0xFF1C1C1E))
+            setCornerRadius(dp(16).toFloat())
         })
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -154,10 +153,10 @@ class MainActivity : Activity() {
             text = etiket
             setAllCaps(false)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * olcek)
-            setTextColor(if (ikincil) renk(0xFF222222, 0xFFE6ECE6) else 0xFFFFFFFF.toInt())
+            setTextColor(if (ikincil) renk(0xFF222222, 0xFFFFFFFF) else 0xFFFFFFFF.toInt())
             setBackground(GradientDrawable().apply {
-                setColor(if (ikincil) renk(0xFFE0E0E0, 0xFF333B34) else renk(0xFF1B5E20, 0xFF2E7D32))
-                setCornerRadius(dp(8).toFloat())
+                setColor(if (ikincil) renk(0xFFE0E0E0, 0xFF3A3A3C) else renk(0xFFFF5A36, 0xFFFF5A36))
+                setCornerRadius(dp(10).toFloat())
             })
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(
@@ -167,10 +166,21 @@ class MainActivity : Activity() {
             setOnClickListener { onTik() }
         }
 
+    // Alt çubuktaki düz düğmeler
+    private fun altDugme(t: String, onTik: () -> Unit): Button = Button(this).apply {
+        text = t
+        setAllCaps(false)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * olcek)
+        setTextColor(renk(0xFF222222, 0xFFFFFFFF))
+        setBackgroundColor(0)
+        setOnClickListener { onTik() }
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
     private fun ustDugme(t: String, onTik: () -> Unit): Button = Button(this).apply {
         text = t
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * olcek)
-        setTextColor(0xFFFFFFFF.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f * olcek)
+        setTextColor(renk(0xFF222222, 0xFFFFFFFF))
         setBackgroundColor(0)
         setOnClickListener { onTik() }
     }
@@ -178,66 +188,107 @@ class MainActivity : Activity() {
     private fun kurUi() {
         kok = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(renk(0xFFF4F7F4, 0xFF121512))
+            setBackgroundColor(renk(0xFFF4F7F4, 0xFF0E0E0F))
         }
-
-        val ust = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(renk(0xFF1B5E20, 0xFF0D3B12))
-            setPadding(dp(16), dp(14), dp(8), dp(14))
-        }
-        ust.addView(
-            metin("Namaz Vakitleri", 22f, 0xFFFFFFFF.toInt(), true),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        ust.addView(ustDugme("📖") { startActivity(Intent(this, DuaActivity::class.java)) })
-        ayarBtn = ustDugme("⚙") { ayarlariAc() }
-        ust.addView(ayarBtn)
-        kok.addView(ust)
 
         val icerik = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(20), dp(16), dp(20), dp(16))
         }
 
-        hicriTv = metin("", 14f, renk(0xFF1B5E20, 0xFF66BB6A), true)
-        icerik.addView(hicriTv)
+        // Üst: şehir ve alt başlık
+        val ust = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val ustSol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        konumTv = metin("Konum seçilmedi", 26f, renk(0xFF222222, 0xFFFFFFFF), true).apply {
+            setOnClickListener { konumMenu() }
+        }
+        ustSol.addView(konumTv)
+        ustSol.addView(metin("Diyanet Takvimi", 14f, renk(0xFF777777, 0xFF9E9E9E)))
+        ust.addView(ustSol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        ust.addView(ustDugme("⚙") { ayarlariAc() })
+        icerik.addView(ust)
 
-        val ozet = kart(false)
-        sonrakiTv = metin("", 17f, renk(0xFF222222, 0xFFE6ECE6), true)
-        ozet.addView(sonrakiTv)
-        secimBtn = dugme("Konum seç ▼", true) { konumSecDialog() }
-        ozet.addView(secimBtn)
-        ozet.addView(dugme("📍 GPS ile konum ekle", true) { gpsIleKonumEkle() })
+        // Geri sayım
+        labelTv = metin("", 16f, renk(0xFF555555, 0xFFFFFFFF), true).apply { gravity = Gravity.CENTER }
+        icerik.addView(labelTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(28), 0, 0) })
 
-        butonSatiri = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        butonSatiri.addView(dugme("+ Ekle", true) { konumEkleDialog() })
-        butonSatiri.addView(dugme("Yenile", true) { yukleAktif(true) })
-        butonSatiri.addView(dugme("Sil") { konumSil() })
-        ozet.addView(butonSatiri)
+        geriTv = metin("--:--:--", 56f, renk(0xFF222222, 0xFFFFFFFF), true).apply {
+            gravity = Gravity.CENTER
+            setTypeface(Typeface.DEFAULT_BOLD)
+        }
+        icerik.addView(geriTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        // Tarih kutusu (turuncu çerçeveli)
+        tarihTv = metin("", 15f, renk(0xFF222222, 0xFFFFFFFF)).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackground(GradientDrawable().apply {
+                setColor(0x00000000)
+                setStroke(dp(2), renk(0xFFFF5A36, 0xFFFF5A36))
+                setCornerRadius(dp(16).toFloat())
+            })
+        }
+        icerik.addView(tarihTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(16), 0, dp(20)) })
+
+        // Vakit ilerleme çizgisi: geçen kısım turuncu, kalan kısım gri
+        val ilerlemeKutu = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        ilerlemeGecen = View(this).apply { setBackgroundColor(renk(0xFFFF5A36, 0xFFFF5A36)) }
+        ilerlemeKalan = View(this).apply { setBackgroundColor(renk(0xFFDDDDDD, 0xFF3A3A3C)) }
+        ilerlemeKutu.addView(ilerlemeGecen, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0f))
+        ilerlemeKutu.addView(ilerlemeKalan, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        icerik.addView(ilerlemeKutu, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(4)
+        ))
+
+        // Günün vakitleri (6 kolon)
+        vakitKutu = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        icerik.addView(vakitKutu)
 
         durumTv = metin("", 14f, 0xFFB00020.toInt())
-        ozet.addView(durumTv)
-        icerik.addView(ozet)
+        icerik.addView(durumTv)
 
-        listeKutusu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        listeKutusu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, 0)
+        }
         icerik.addView(listeKutusu)
-
-        icerik.addView(
-            metin("Sürüm $VERSION", 12f, renk(0xFF777777, 0xFF9AA39A)).apply { gravity = Gravity.CENTER }
-        )
 
         val kaydirma = ScrollView(this)
         kaydirma.addView(icerik)
         kok.addView(kaydirma, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Alt çubuk
+        val altCubuk = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(renk(0xFFFFFFFF, 0xFF1C1C1E))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        altCubuk.addView(altDugme("☰ Konum") { konumMenu() })
+        altCubuk.addView(altDugme("📍 GPS") { gpsIleKonumEkle() })
+        altCubuk.addView(altDugme("📖 Dualar") { startActivity(Intent(this, DuaActivity::class.java)) })
+        altCubuk.addView(altDugme("⚙ Ayarlar") { ayarlariAc() })
+        kok.addView(altCubuk)
+
         setContentView(kok)
     }
 
     private fun aktifKonumSec(id: String?) {
         aktif = konumlar.firstOrNull { it.ilceId == id } ?: konumlar.firstOrNull()
         Ayar.aktifYaz(this, aktif?.ilceId)
-        secimBtn.text = (aktif?.ad ?: "Konum yok") + " ▼"
+        konumTv.text = aktif?.ad ?: "Konum seçilmedi"
     }
 
     private fun yukleAktif(zorla: Boolean) {
@@ -245,7 +296,7 @@ class MainActivity : Activity() {
         if (k == null) {
             gunlerSon = null
             ciz()
-            durumTv.text = if (konumlar.isEmpty()) "Henüz konum eklenmedi. \"+ Ekle\" ile başlayın." else ""
+            durumTv.text = if (konumlar.isEmpty()) "Henüz konum eklenmedi. Konum menüsünden ekleyin." else ""
             return
         }
         durumTv.text = "Yükleniyor..."
@@ -277,84 +328,98 @@ class MainActivity : Activity() {
         return -1
     }
 
-    private fun tarihMetni(t: LocalDate): String = t.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+    private fun hms(d: Duration): String {
+        val s = maxOf(0L, d.seconds)
+        return "%02d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60)
+    }
+
+    private fun ilerlemeAyarla(p: Float) {
+        if (kotlin.math.abs(p - sonPct) < 0.001f) return
+        sonPct = p
+        val oran = p.coerceIn(0.001f, 0.999f)
+        ilerlemeGecen.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, oran)
+        ilerlemeKalan.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f - oran)
+    }
+
+    // Günün vakitleri satırı: geçen soluk, sıradaki turuncu
+    private fun vakitSatiri(g: Gun, sonrakiIdx: Int, simdi: LocalDateTime, ramazan: Boolean) {
+        vakitKutu.removeAllViews()
+        for (i in 0..5) {
+            val aktifVakit = i == sonrakiIdx
+            val zaman = LocalDateTime.of(g.tarih, LocalTime.parse(g.saatler[i]))
+            val ad = when {
+                ramazan && i == 0 -> "Sahur"
+                ramazan && i == 4 -> "İftar"
+                else -> Api.VAKIT_ADLARI[i]
+            }
+            val renkAd = if (aktifVakit) renk(0xFFFF5A36, 0xFFFF5A36) else renk(0xFF777777, 0xFF9E9E9E)
+            val renkSaat = if (aktifVakit) renk(0xFFFF5A36, 0xFFFF5A36) else renk(0xFF222222, 0xFFFFFFFF)
+            val kolon = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                if (zaman.isBefore(simdi)) alpha = 0.45f
+            }
+            kolon.addView(metin(ad, 12f, renkAd, aktifVakit).apply { gravity = Gravity.CENTER })
+            kolon.addView(metin(g.saatler[i], 16f, renkSaat, true).apply { gravity = Gravity.CENTER })
+            vakitKutu.addView(kolon, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    // Bir gün için kart (yarından itibaren)
+    private fun gunKarti(gun: Gun): LinearLayout {
+        val kutu = kart()
+        kutu.addView(metin(gun.tarih.format(TARIH_FMT), 15f, renk(0xFFFF5A36, 0xFFFF5A36), true))
+        for (i in 0..5) {
+            val satir = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            satir.addView(metin(Api.VAKIT_ADLARI[i], 15f, renk(0xFF777777, 0xFF9E9E9E)),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            satir.addView(metin(gun.saatler[i], 15f, renk(0xFF222222, 0xFFFFFFFF), true))
+            kutu.addView(satir)
+        }
+        return kutu
+    }
 
     private fun ciz() {
-        listeKutusu.removeAllViews()
         val (hicri, ozel) = Hicri.bugun()
-        hicriTv.text = if (ozel != null) "$hicri · $ozel" else hicri
+        tarihTv.text = LocalDate.now().format(TARIH_FMT) + "   ·   " + hicri +
+            (if (ozel != null) "\n$ozel" else "")
 
-        val g = gunlerSon ?: run {
-            sonrakiTv.text = ""
+        listeKutusu.removeAllViews()
+        vakitKutu.removeAllViews()
+        val g = gunlerSon
+        if (g == null) {
+            labelTv.text = ""
+            geriTv.text = "--:--:--"
+            ilerlemeAyarla(0f)
             return
         }
+
         val simdi = LocalDateTime.now()
         val bugun = LocalDate.now()
         val bugunSatir = g.firstOrNull { it.tarih == bugun }
-        val sonrakiIdx = if (bugunSatir != null) sonrakiIndeks(bugunSatir, simdi) else -1
-        val sade = Ayar.sade(this)
-        val ramazan = ramazanAktif()
-        butonSatiri.visibility = if (sade) View.GONE else View.VISIBLE
-
-        val kartlar = mutableListOf<View>()
-        for (gun in g) {
-            if (gun.tarih.isBefore(bugun)) continue
-            val bu = gun.tarih == bugun
-            if (sade && !bu) continue
-
-            val kutu = kart(bu)
-            val baslik = (if (bu) "Bugün · " else "") + tarihMetni(gun.tarih) +
-                (if (bu && Hicri.ramazanMi()) " · Ramazan" else "")
-            kutu.addView(metin(baslik, 15f, renk(0xFF1B5E20, 0xFF66BB6A), true))
-
-            for (i in 0..5) {
-                val satir = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(0, dp(6), 0, dp(6))
-                }
-                val gecmis = bu && LocalDateTime.of(gun.tarih, LocalTime.parse(gun.saatler[i])).isBefore(simdi)
-                val siradaki = bu && i == sonrakiIdx
-                val oruc = bu && ramazan && (i == 0 || i == 4)
-                val vurgulu = siradaki || oruc
-                val renkI = if (vurgulu) renk(0xFF1B5E20, 0xFF66BB6A) else renk(0xFF222222, 0xFFE6ECE6)
-                val sol = metin(Api.VAKIT_ADLARI[i], 16f, renkI, vurgulu)
-                val sag = metin(gun.saatler[i], 16f, renkI, vurgulu)
-                if (gecmis) {
-                    sol.alpha = 0.45f
-                    sag.alpha = 0.45f
-                }
-                satir.addView(sol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                satir.addView(sag)
-                kutu.addView(satir)
-            }
-            kartlar.add(kutu)
+        if (bugunSatir != null) {
+            vakitSatiri(bugunSatir, sonrakiIndeks(bugunSatir, simdi), simdi, ramazanAktif())
         }
 
-        val kolon = if (genis()) 2 else 1
-        for (grup in kartlar.chunked(kolon)) {
-            val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (k in grup) {
-                satir.addView(k, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    setMargins(0, 0, if (kolon == 2) dp(6) else 0, 0)
-                })
+        if (!Ayar.sade(this)) {
+            val kartlar = g.filter { it.tarih.isAfter(bugun) }.map { gunKarti(it) }
+            val kolon = if (genis()) 2 else 1
+            for (grup in kartlar.chunked(kolon)) {
+                val satir = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (k in grup) {
+                    satir.addView(k, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(0, 0, if (kolon == 2) dp(6) else 0, 0)
+                    })
+                }
+                listeKutusu.addView(satir)
             }
-            listeKutusu.addView(satir)
         }
     }
 
-    private fun geriSayim(d: Duration): String {
-        val s = maxOf(0L, d.seconds)
-        val h = s / 3600
-        val m = (s % 3600) / 60
-        val sn = s % 60
-        return when {
-            h > 0 -> "$h sa $m dk"
-            m > 0 -> "$m dk $sn sn"
-            else -> "$sn sn"
-        }
-    }
-
-    // Her saniye: geri sayım. Dakika ve gün değişince liste ve veri yenilenir.
+    // Her saniye: geri sayım ve vakit ilerlemesi. Dakika ve gün değişince liste yenilenir.
     private fun sayaciGuncelle() {
         val g = gunlerSon ?: return
         val simdi = LocalDateTime.now()
@@ -368,20 +433,34 @@ class MainActivity : Activity() {
 
         val satir = g.firstOrNull { it.tarih == LocalDate.now() }
         if (satir == null) {
-            sonrakiTv.text = "Bugünün vakti listede yok, yenileyin."
+            labelTv.text = "Bugünün vakti listede yok"
+            geriTv.text = "--:--:--"
             return
         }
+
+        val zamanlar = (0..5).map { LocalDateTime.of(satir.tarih, LocalTime.parse(satir.saatler[it])) }
         val i = sonrakiIndeks(satir, simdi)
-        sonrakiTv.text = if (i < 0) {
-            "Bugünün vakitleri geçti."
+        if (i < 0) {
+            labelTv.text = "Bugünün vakitleri geçti"
+            geriTv.text = "00:00:00"
+            ilerlemeAyarla(1f)
         } else {
-            val t = LocalDateTime.of(satir.tarih, LocalTime.parse(satir.saatler[i]))
-            val kalan = geriSayim(Duration.between(simdi, t))
-            when {
-                ramazanAktif() && i == 0 -> "Sahura $kalan kaldı"
-                ramazanAktif() && i == 4 -> "İftara $kalan kaldı"
-                else -> "${Api.VAKIT_ADLARI[i]} vaktine $kalan kaldı"
+            val t = zamanlar[i]
+            val ramazan = ramazanAktif()
+            labelTv.text = when {
+                ramazan && i == 0 -> "Sahura kalan süre"
+                ramazan && i == 4 -> "İftara kalan süre"
+                else -> "${Api.VAKIT_ADLARI[i]} vaktinin çıkmasına"
             }
+            geriTv.text = hms(Duration.between(simdi, t))
+
+            val onceki = zamanlar.lastOrNull { !it.isAfter(simdi) }
+            val pct = if (onceki == null) 0f else {
+                val toplam = Duration.between(onceki, t).seconds.toFloat()
+                val gecen = Duration.between(onceki, simdi).seconds.toFloat()
+                if (toplam <= 0f) 0f else (gecen / toplam).coerceIn(0f, 1f)
+            }
+            ilerlemeAyarla(pct)
         }
 
         val dk = "${simdi.hour}:${simdi.minute}"
@@ -391,17 +470,23 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun konumSecDialog() {
-        if (konumlar.isEmpty()) {
-            konumEkleDialog()
-            return
-        }
-        val adlar = konumlar.map { it.ad }.toTypedArray()
+    private fun konumMenu() {
+        val secenekler = konumlar.map { it.ad } +
+            listOf("+ Konum ekle", "📍 GPS ile konum ekle", "Yenile", "Konumu sil")
         AlertDialog.Builder(this)
-            .setTitle("Kayıtlı konumlar")
-            .setItems(adlar) { _, i ->
-                aktifKonumSec(konumlar[i].ilceId)
-                yukleAktif(false)
+            .setTitle("Konum")
+            .setItems(secenekler.toTypedArray()) { _, i ->
+                if (i < konumlar.size) {
+                    aktifKonumSec(konumlar[i].ilceId)
+                    yukleAktif(false)
+                } else {
+                    when (i - konumlar.size) {
+                        0 -> konumEkleDialog()
+                        1 -> gpsIleKonumEkle()
+                        2 -> yukleAktif(true)
+                        3 -> konumSil()
+                    }
+                }
             }
             .setNegativeButton("Kapat", null)
             .show()
@@ -529,11 +614,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun temaAd(t: String): String = when (t) {
-        "acik" -> "Açık"
-        "koyu" -> "Koyu"
-        else -> "Sistem"
-    }
+    private fun temaAd(t: String): String = if (t == "acik") "Açık" else "Koyu"
 
     private fun yaziAd(v: Int): String = when (v) {
         2 -> "Büyük"
@@ -553,11 +634,11 @@ class MainActivity : Activity() {
         val kutu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(16))
-            setBackgroundColor(renk(0xFFFFFFFF, 0xFF1E241F))
+            setBackgroundColor(renk(0xFFFFFFFF, 0xFF1C1C1E))
         }
-        kutu.addView(metin("Ayarlar", 20f, renk(0xFF1B5E20, 0xFF66BB6A), true))
+        kutu.addView(metin("Ayarlar", 20f, renk(0xFF222222, 0xFFFFFFFF), true))
 
-        val temaSira = listOf("sistem", "acik", "koyu")
+        val temaSira = listOf("koyu", "acik")
         val temaB = dugme("Tema: ${temaAd(Ayar.tema(this))}", true) {}
         temaB.setOnClickListener {
             val yeni = temaSira[(temaSira.indexOf(Ayar.tema(this)) + 1) % temaSira.size]
@@ -591,13 +672,13 @@ class MainActivity : Activity() {
 
         val titresimCb = CheckBox(this).apply {
             text = "Titreşim"
-            setTextColor(renk(0xFF222222, 0xFFE6ECE6))
+            setTextColor(renk(0xFF222222, 0xFFFFFFFF))
             setChecked(Ayar.titresim(this@MainActivity))
             setOnCheckedChangeListener { _, c -> Ayar.titresimYaz(this@MainActivity, c) }
         }
         val kaliciCb = CheckBox(this).apply {
             text = "Kalıcı geri sayım bildirimi"
-            setTextColor(renk(0xFF222222, 0xFFE6ECE6))
+            setTextColor(renk(0xFF222222, 0xFFFFFFFF))
             setChecked(Ayar.kalici(this@MainActivity))
             setOnCheckedChangeListener { _, c ->
                 Ayar.kaliciYaz(this@MainActivity, c)
@@ -605,8 +686,8 @@ class MainActivity : Activity() {
             }
         }
         val sadeCb = CheckBox(this).apply {
-            text = "Sade görünüm"
-            setTextColor(renk(0xFF222222, 0xFFE6ECE6))
+            text = "Sade görünüm (gelecek günleri gizle)"
+            setTextColor(renk(0xFF222222, 0xFFFFFFFF))
             setChecked(Ayar.sade(this@MainActivity))
             setOnCheckedChangeListener { _, c -> Ayar.sadeYaz(this@MainActivity, c) }
         }
