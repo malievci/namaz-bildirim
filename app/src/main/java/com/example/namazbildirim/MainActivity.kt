@@ -29,7 +29,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-const val VERSION = "1.3.1"
+const val VERSION = "1.4.0"
 
 class MainActivity : Activity() {
 
@@ -173,7 +173,7 @@ class MainActivity : Activity() {
     private fun altDugme(t: String, onTik: () -> Unit): Button = Button(this).apply {
         text = t
         setAllCaps(false)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * olcek)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * olcek)
         setTextColor(renk(0xFF222222, 0xFFFFFFFF))
         setBackgroundColor(0)
         setOnClickListener { onTik() }
@@ -282,6 +282,7 @@ class MainActivity : Activity() {
         altCubuk.addView(altDugme("☰ Konum") { konumMenu() })
         altCubuk.addView(altDugme("📍 GPS") { gpsIleKonumEkle() })
         altCubuk.addView(altDugme("📖 Dualar") { startActivity(Intent(this, DuaActivity::class.java)) })
+        altCubuk.addView(altDugme("🧭 Kıble") { startActivity(Intent(this, KibleActivity::class.java)) })
         altCubuk.addView(altDugme("⚙ Ayarlar") { ayarlariAc() })
         kok.addView(altCubuk)
 
