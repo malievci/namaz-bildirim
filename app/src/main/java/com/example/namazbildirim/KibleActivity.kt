@@ -1,5 +1,6 @@
 package com.example.namazbildirim
 
+import android.graphics.drawable.GradientDrawable
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
