@@ -2,18 +2,23 @@ package com.example.namazbildirim
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.Location
+import android.location.LocationManager
 import android.os.Bundle
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -29,6 +34,8 @@ import kotlin.math.sin
 // Kâbe'nin koordinatları
 private const val KABE_LAT = 21.4225
 private const val KABE_LON = 39.8262
+private const val REQ_IZIN = 3
+private const val REQ_GPS_AYAR = 4
 
 class KibleActivity : Activity(), SensorEventListener {
 
@@ -38,6 +45,7 @@ class KibleActivity : Activity(), SensorEventListener {
     private lateinit var bilgiTv: TextView
     private lateinit var uyariTv: TextView
     private var kibleDerece: Float? = null
+    private var sonUyari = ""
     private val rotMat = FloatArray(9)
     private val orient = FloatArray(3)
 
@@ -47,13 +55,13 @@ class KibleActivity : Activity(), SensorEventListener {
         sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
             ?: sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
 
+        // Yumuşak yeşil arka plan. Kâbe siyah olduğu için zemin koyu değil.
         val kok = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0E0E0F.toInt())
+            setBackgroundColor(0xFF5C8D74.toInt())
             setPadding(dp(20), dp(16), dp(20), dp(16))
         }
 
-        // Üst satır: başlık ve geri
         val ust = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -68,14 +76,13 @@ class KibleActivity : Activity(), SensorEventListener {
             text = "Geri"
             setAllCaps(false)
             setBackgroundColor(0)
-            setTextColor(0xFFFF5A36.toInt())
-            setOnClickListener { finish() }
+            setTextColor(Color.WHITE)
+            setOnClickListener { onBackPressed() }
         })
         kok.addView(ust)
 
-        // Uyarılar: kalibrasyon, sensör yok, izin ve konum durumu
         uyariTv = TextView(this).apply {
-            setTextColor(0xFFFFB74D.toInt())
+            setTextColor(0xFFFFF59D.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(8))
@@ -96,9 +103,9 @@ class KibleActivity : Activity(), SensorEventListener {
         setContentView(kok)
 
         if (sensor == null) {
-            uyariTv.text = "Bu cihazda pusula sensörü bulunamadı."
+            uyari("Bu cihazda pusula sensörü bulunamadı.")
         }
-        konumAlVeHesapla()
+        konumIzniIste()
     }
 
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density).toInt()
@@ -113,23 +120,51 @@ class KibleActivity : Activity(), SensorEventListener {
         sm.unregisterListener(this)
     }
 
+    private fun uyari(metin: String) {
+        sonUyari = metin
+        uyariTv.text = metin
+    }
+
     private fun konumIzniVar(): Boolean =
         checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    private fun konumAlVeHesapla() {
+    private fun gpsAcikMi(): Boolean {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        return lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }
+
+    // Sıra: izin → GPS açık mı → konum → kıble açısı
+    private fun konumIzniIste() {
         if (!konumIzniVar()) {
-            bilgiTv.text = "Kıble için konum izni gerekli."
+            bilgiTv.text = ""
             requestPermissions(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                3
+                REQ_IZIN
             )
             return
         }
+        gpsKontrolEt()
+    }
+
+    private fun gpsKontrolEt() {
+        if (!gpsAcikMi()) {
+            // Doğrudan konum ayarlarını aç. Kullanıcı dönünce tekrar kontrol edilir.
+            uyari("GPS kapalı. Kıble için konumu açın.")
+            startActivityForResult(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), REQ_GPS_AYAR)
+            return
+        }
+        konumAlVeHesapla()
+    }
+
+    private fun konumAlVeHesapla() {
+        uyari("")
         bilgiTv.text = "Konum alınıyor..."
         Konumcu.konumAl(this) { loc: Location? ->
             if (loc == null) {
-                bilgiTv.text = "Konum alınamadı. GPS'i açıp tekrar deneyin."
+                bilgiTv.text = ""
+                uyari("Konum alınamadı. GPS'in açık olduğundan emin olup tekrar deneyin.")
             } else {
                 kibleDerece = kibleAcisi(loc.latitude, loc.longitude).toFloat()
                 bilgiTv.text = "Kıble açısı: %.0f°".format(kibleDerece)
@@ -143,10 +178,38 @@ class KibleActivity : Activity(), SensorEventListener {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 3) {
-            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) konumAlVeHesapla()
-            else bilgiTv.text = "Konum izni verilmedi."
+        if (requestCode == REQ_IZIN) {
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+                gpsKontrolEt()
+            } else {
+                uyari("Kıble için konum izni gerekli. İzin verilmeden kıble hesaplanamaz.")
+            }
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_GPS_AYAR) {
+            if (gpsAcikMi()) {
+                konumAlVeHesapla()
+            } else {
+                uyari("GPS hâlâ kapalı. Kıble için konumu açmanız gerekiyor.")
+            }
+        }
+    }
+
+    // Konum yoksa geri tuşu sessizce çıkarmaz, aynı uyarıyı gösterir
+    override fun onBackPressed() {
+        if (kibleDerece != null) {
+            super.onBackPressed()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kıble")
+            .setMessage(if (sonUyari.isEmpty()) "Kıble için konum gerekli." else sonUyari)
+            .setPositiveButton("Tekrar dene") { _, _ -> konumIzniIste() }
+            .setNegativeButton("Çık") { _, _ -> finish() }
+            .show()
     }
 
     // Verilen koordinattan Kâbe'ye büyük daire yönü (kuzeyden saat yönünde, derece)
@@ -166,7 +229,7 @@ class KibleActivity : Activity(), SensorEventListener {
         pusula.guncelle(heading, kibleDerece)
 
         val k = kibleDerece ?: return
-        // Kıble farkı: pozitif ise kıble telefonun sağında
+        // Pozitif fark: kıble telefonun sağında
         val fark = ((k - heading + 540f) % 360f) - 180f
         bilgiTv.text = when {
             abs(fark) < 5f -> "Kıble yönündesiniz"
@@ -180,7 +243,7 @@ class KibleActivity : Activity(), SensorEventListener {
             accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE
         if (dusuk) {
             uyariTv.text = "Pusula kalibre değil. Telefonu havada 8 çizer gibi sallayın."
-        } else if (sensor != null) {
+        } else if (uyariTv.text.toString().startsWith("Pusula kalibre")) {
             uyariTv.text = ""
         }
     }
@@ -194,7 +257,7 @@ class PusulaView(ctx: Context) : View(ctx) {
     private val halka = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 6f
-        color = 0xFF3A3A3C.toInt()
+        color = 0x80FFFFFF.toInt()
     }
     private val harf = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -202,14 +265,14 @@ class PusulaView(ctx: Context) : View(ctx) {
         textSize = 40f
         typeface = Typeface.DEFAULT_BOLD
     }
-    private val kuzeyHarf = Paint(harf).apply { color = 0xFFFF5A36.toInt() }
+    private val kuzeyHarf = Paint(harf).apply { color = 0xFFFFF59D.toInt() }
     private val cizgi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = 4f
-        color = 0xFFFF5A36.toInt()
+        color = 0xCCFFFFFF.toInt()
     }
     private val kabeGovde = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFF141414.toInt()
+        color = 0xFF000000.toInt()
     }
     private val kabeKusak = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -217,7 +280,7 @@ class PusulaView(ctx: Context) : View(ctx) {
     }
     private val isaretci = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0xFFFF5A36.toInt()
+        color = Color.WHITE
     }
 
     fun guncelle(h: Float, k: Float?) {
@@ -233,7 +296,7 @@ class PusulaView(ctx: Context) : View(ctx) {
         val r = min(cx, cy) * 0.78f
 
         // Üst sabit işaret (telefonun üst yönü)
-        val ok = android.graphics.Path().apply {
+        val ok = Path().apply {
             moveTo(cx, cy - r - 36f)
             lineTo(cx - 18f, cy - r - 8f)
             lineTo(cx + 18f, cy - r - 8f)
@@ -241,7 +304,7 @@ class PusulaView(ctx: Context) : View(ctx) {
         }
         c.drawPath(ok, isaretci)
 
-        // Dış halka: cihaz döndükçe ters yönde döner, böylece K gerçek kuzeyi gösterir
+        // Dış halka: cihaz döndükçe ters yönde döner, K gerçek kuzeyi gösterir
         c.save()
         c.rotate(-heading, cx, cy)
         c.drawCircle(cx, cy, r, halka)
@@ -263,11 +326,10 @@ class PusulaView(ctx: Context) : View(ctx) {
         }
         c.restore()
 
-        // Merkez nokta
         c.drawCircle(cx, cy, 8f, isaretci)
     }
 
-    // Basit Kâbe ikonu: siyah küp ve altın kuşak
+    // Kâbe ikonu: siyah küp ve altın kuşak
     private fun kabeCiz(c: Canvas, x: Float, y: Float, b: Float) {
         c.drawRect(x - b / 2, y - b / 2, x + b / 2, y + b / 2, kabeGovde)
         c.drawRect(x - b / 2, y - b / 6, x + b / 2, y + b / 12, kabeKusak)
