@@ -29,7 +29,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-const val VERSION = "1.4.1"
+const val VERSION = "1.4.2"
 
 class MainActivity : Activity() {
 
